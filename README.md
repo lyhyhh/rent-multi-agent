@@ -140,6 +140,38 @@ ui/
 └── components/            # simple-chat / HouseCard / MapCompare / TabBar
 ```
 
+## 取舍与踩过的坑
+
+**四路专家里有一路挂了怎么办**
+`asyncio.gather` 默认一路抛异常整轮就废，所以每个专家都包了 `_safe_run`：异常转成 `(label, None, err)` 返回，其他三路照跑；只有四路全挂才发 `error` 事件退出。失败的专家在前端显示 `expert_done` + 出错摘要，T5 拿到的输入里写成"（通勤分析暂不可用）"，带着残缺信息继续出结论，不因为一个数据源挂了整轮白跑。
+
+**模型没按格式吐 JSON**
+T0 偶尔会输出一段解释而不是纯 JSON。处理顺序：先正则找含 `city` / `area` / `budget` 字段的 JSON 对象；找不到就从用户原文里抠默认值（城市记上海、原文提到"张江"才把区域填张江否则留"待指定"、预算用 `预算\s*(\d+)` 匹配、通勤看"步行/地铁"关键词），强行进圆桌。宁可带默认值往下走，也不想卡在解析上让用户看到报错。护栏那边同理：`_parse_json_from_text` 先剥 ```json 代码块，再逐个 `{...}` 试解析，还校验 `is_relevant` 字段在不在。
+
+**短回复被护栏误杀**
+追问阶段用户只会回"张江""3000""步行"，这些单独看都不像租房话题，护栏模型会拦。加了一条硬规则：输入 ≤ 15 字直接放行，既不误杀也省一次模型调用。
+
+**每次跑 7 个 Agent 太贵**
+入口先分诊：消息含"合同/条款/违约"且超过 20 字 → 直接走 T6；有历史且消息 ≤ 15 字或带"押金/地铁/还有/换一个"等追问词 → T4 两句话快速应答；首轮只问通勤或合同 → 简单模式。再叠加每个 Agent 的 `max_turns`（T1/T2/T3 = 10，T4 = 6，T5 = 8，T6 = 6），提示词里写死"不要超过 3 次工具调用"。
+
+**OpenAI Agents SDK 接 DeepSeek 的两个坑**
+SDK 默认要上报 tracing 并校验 `OPENAI_API_KEY`，不配就报错、配了会往 OpenAI 服务器发数据 → `main.py` 里设 `OPENAI_TRACING_DISABLED=1` 并调 `set_tracing_disabled(True)`，再用 DeepSeek key 顶上 `OPENAI_API_KEY`。另外 DeepSeek 兼容的是 `/chat/completions` 而不是 Responses API，所以 provider 要 `OpenAIProvider(use_responses=False)`。
+
+**中文请求体被解成乱码**
+`request.json()` 遇到非 UTF-8 字节会直接抛 `UnicodeDecodeError`。改成自己读原始 `body` 再 `json.loads`，失败回退按 GBK 再解一次。
+
+**口碑和价格没有稳定接口**
+口碑：DuckDuckGo Instant Answer 拿真实摘要（请求失败就静默跳过，不阻塞），再用 DeepSeek 总结；没配 key 就原样返回未总结的片段。价格：`duckduckgo_search` 限定 `site:anjuke.com OR site:lianjia.com OR site:ke.com` 取前 5 条，正则抠出"2800-3500"这种区间；搜不到就明说没找到，不编价格。
+
+**没有高德 Key 也要能演示**
+`amap_search_poi` 在没 Key 时退回 `rent_data.py` 里的本地张江 5 个小区；但通勤路线和周边检索必须走真实 API，没 Key 就返回"暂不可用"，不伪造距离和时长。
+
+**SSE 经过 Next 代理**
+`ui/app/api/rent/route.ts` 转发时必须关缓冲（`Cache-Control: no-cache, no-transform` + `X-Accel-Buffering: no`），否则浏览器要等整段回答生成完才一次性吐出来。
+
+**会话别越存越大**
+每轮只把最近 8 条消息带给模型（`input_items[-8:]`）。会话落 `data/sessions/*.json`，写入用临时文件 + rename 的原子写并加线程锁，避免写一半崩掉把 JSON 弄坏。
+
 ## 出处
 
 起点是 OpenAI 官方的 [openai-cs-agents-demo](https://github.com/openai/openai-cs-agents-demo)（MIT，原 LICENSE 已保留），沿用了它的 OpenAI Agents SDK 骨架、护栏脚本写法和 ChatKit 的会话存储接口。租房业务部分为重写：7 个 Agent 的指令与工具、高德地图接入、并行编排与分诊、6 维评分引擎、法律知识库与合同审查、SSE 接口、前端四个模块。
