@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.env
+
+# 会话与本地数据
+python-backend/data/
+
+# 前端
+node_modules/
+ui/.next/
+ui/out/
+*.tsbuildinfo
+
+# 系统 / 编辑器
+.DS_Store
+.idea/
+.vscode/
+*.log

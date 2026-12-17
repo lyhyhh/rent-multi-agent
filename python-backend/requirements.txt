@@ -1,0 +1,8 @@
+openai-agents
+openai-chatkit
+pydantic
+fastapi
+uvicorn
+httpx
+python-dotenv
+duckduckgo_search

@@ -1,0 +1,31 @@
+{
+  "name": "rent-multi-agent-ui",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev:next": "npx next dev",
+    "dev:server": "cd ../python-backend && .venv/Scripts/uvicorn main:app --reload --host 0.0.0.0 --port 8000",
+    "dev": "concurrently \"npm run dev:next\" \"npm run dev:server\"",
+    "build": "next build",
+    "start": "next start",
+    "lint": "next lint"
+  },
+  "dependencies": {
+    "lucide-react": "^0.484.0",
+    "mammoth": "^1.12.0",
+    "next": "^15.2.4",
+    "pdfjs-dist": "^6.2.108",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "tailwindcss-animate": "^1.0.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^18",
+    "@types/react-dom": "^18",
+    "concurrently": "^9.1.2",
+    "postcss": "^8",
+    "tailwindcss": "^3.4.17",
+    "typescript": "^5"
+  }
+}
